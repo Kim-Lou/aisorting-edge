@@ -2,65 +2,13 @@
 
 目标为海康 GigE → 原 CameraWorker → 原 RKNN 推理／后处理 → Edge 首页“相机识别”。只读指相对于分选执行机构；采集期间相机会按原配置设置曝光、像素格式等。客户端使用本地 Edge 后台，视觉联调启动方式禁用分选启动。无需云、阀板、编码器或机器人。
 
-## K8C 首次安装与 GitHub 更新
+## 板端二进制 Release 与 GitHub 更新
 
-本节是 K8C 视觉联调发布的部署说明。适用于 RK3588 ARM64，图形界面从板卡桌面手动启动。首次安装使用 `full` 包，源码更新使用 `update` 包。两种发布都只运行视觉联调入口。
+部署机从 GitHub Releases 获取指定版本的 aisorting-edge-linux-arm64.tar.gz 及 SHA-256 校验文件。包内提供 ARM64 ELF、CPython 3.8 字节码、Qt 资源和启动脚本。模型、解密凭据、厂商 SDK 与现场配置由工厂单独写入 ~/.local/share/aisorting-edge/private。运行依赖位于同目录的 runtime-qt66 虚拟环境。客户板无需克隆 Git 或执行 qmake。
 
-### 系统依赖
+从 Mac 执行 `bash deploy/k8c/update-from-github.sh user@K8C v0.1.0`。也可以在已经安装的板上执行 `~/.local/share/aisorting-edge/current/update v0.1.0`。通过两个模型的认证解密、ELF 链接和 Qt 后台加载检查后才切换 current。旧版保留在 releases 中。板上查看版本用 `~/.local/share/aisorting-edge/current/launch version`；在本地图形会话运行 `~/.local/share/aisorting-edge/current/launch run`。该版本仅支持视觉联调。
 
-确认板上已有匹配当前内核及 NPU 驱动的 RKNN 头文件和运行库。在 K8C 上一次性安装系统依赖：
-
-```sh
-sudo apt-get install -y build-essential pkg-config qtbase5-dev qt5-qmake libopencv-dev python3-venv iproute2 libxcb-cursor0 libxkbcommon-x11-0
-```
-
-安装阶段需要访问 Python 软件源，也可在板上本地安装前使用 `PIP_NO_INDEX` 和 `PIP_FIND_LINKS` 指向包含 pip 和 Qt ARM64 wheels 的目录。Ubuntu 20.04 的 Python 3.8 / glibc 2.31 使用 `requirements-focal.txt` 中的 Qt 6.6 依赖。glibc 2.39 及以上使用项目主依赖。非标准 RKNN 路径须在板端本地安装及启动前设置 `RKNN_INCLUDE_DIR`、`RKNN_LIB_DIR`。
-
-### Mac 首次打包和安装
-
-从 `aisorting-edge` 根目录执行：
-
-```sh
-mkdir -p dist
-bash deploy/k8c/package-release.sh full dist/aisorting-k8c.tar.gz
-bash deploy/k8c/rollout-release.sh user@K8C dist/aisorting-k8c.tar.gz
-```
-
-打包生成归档和同名 `.sha256` 校验文件。输出文件已存在时请选择新名字。包中包含源码、海康 ARM64 SDK、RKNN 权重及视觉配置。用 `--ini PATH` 或 `--model PATH` 指定已有的工位配置与模型。首次部署和有计划的 SDK、模型或视觉配置升级均使用 `full`。完整包含内部使用的明文模型和 SDK，应保存在受控位置。
-
-板端在独立版本目录校验 SHA-256、生成配置、编译、检查动态链接、执行原 pipeline 测试，并通过无显示的 QML 启动检查确认本地后台已连接。验证通过才替换 `current`。安装期间不会启动现有视觉硬件会话或注册开机自启。旧窗口继续运行已加载的版本，切换后重新打开即可。
-
-### GitHub 源码更新
-
-边缘端源码发布到 [aisorting-edge](https://github.com/Kim-Lou/aisorting-edge.git) 的 `main` 后，从 Mac 的 `aisorting-edge` 目录执行：
-
-```sh
-bash deploy/k8c/update-from-github.sh user@K8C
-```
-
-可追加分支或标签名。私有仓库使用 Mac 已配置的 Git 凭据。脚本在临时目录克隆指定引用，记录完整提交 SHA，由该提交构建更新包。K8C 继续使用当前版本留存的 SDK、模型、标签和视觉配置，沿用本机 Qt 设置。更新包按白名单收录源码，排除现场资源和本地未提交的文件。若某个版本依赖新的 SDK、模型或视觉参数，需重新制作完整包并配套验证。
-
-[aisorting-cloud](https://github.com/Kim-Lou/aisorting-cloud.git) 是独立的云端源码地址。当前对应的本地目录只有一期设计和任务文档，运行服务和设备 API 地址待实现及配置。
-
-### 版本检查、启动和回退
-
-在 K8C 执行以下命令。先用 `version` 记录当前版本。需要验证相机时，在相机空闲且允许采集的时段运行 `check` 和 `smoke`。从板卡已登录的图形终端执行 `run`。
-
-```sh
-base="$HOME/.local/share/aisorting-edge"
-"$base/current/vision" version
-"$base/current/vision" check
-"$base/current/vision" smoke
-"$base/current/vision" run
-```
-
-如需回到已验收版本，退出旧窗口，从 `$base/builds` 查到目标目录名（例如 `build.a1b2c3d4`），然后执行：
-
-```sh
-bash "$base/current/ai-sorting-edge/deploy/k8c/rollback-release.sh" build.a1b2c3d4
-```
-
-回退与部署使用同一把锁，原子切换 `current`，随后从图形终端重新启动客户端。旧版本目录保留供回退。
+内部构建机使用 deploy/k8c/binary/pack.py 打包，输入匹配板端的 ARM64 ELF、Python 3.8 和 Qt rcc。下面的源码联调方式仅供开发板使用。
 
 ## Mac 一键 SSH 联调部署与更新
 

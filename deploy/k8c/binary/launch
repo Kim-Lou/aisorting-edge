@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+base="$HOME/.local/share/aisorting-edge"
+root=$(cd "$(dirname "$0")" && pwd -P)
+export AI_SORTING_PRIVATE_ASSETS="$base/private"
+export AI_SORTING_VISION_INI="$AI_SORTING_PRIVATE_ASSETS/config.ini" AI_SORTING_VISION_ONLY=1
+sdk="$AI_SORTING_PRIVATE_ASSETS/mvs"
+export LD_LIBRARY_PATH="$sdk:$sdk/ThirdParty${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+python="$base/runtime-qt66/bin/python"
+case "${1:-run}" in
+  run) exec "$python" "$root/main.pyc" ;;
+  version) cat "$root/VERSION" ;;
+  verify)
+    for binary in "$root/mvs_probe" "$root/vision/sorting_vision"; do
+      libs=$(ldd -r "$binary")
+      if [[ "$libs" == *"not found"* || "$libs" == *"undefined symbol"* ]]; then echo "$libs" >&2; exit 1; fi
+    done
+    for name in model-n-1024-robotic model-n-1024-robotic-final; do
+      AI_SORTING_VERIFY_MODEL=1 "$python" "$root/sealed_vision.pyc" "$root/vision/sorting_vision" "$AI_SORTING_VISION_INI" "$name"
+    done
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 30 "$python" "$root/main.pyc" --deployment-check ;;
+  *) exit 2 ;;
+esac

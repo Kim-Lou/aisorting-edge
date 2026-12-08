@@ -19,7 +19,7 @@ class EdgeClient(QObject):
         self.worker = QProcess(self)
         self.worker.readyReadStandardOutput.connect(self.read)
         self.worker.finished.connect(self.offline)
-        args = [str(Path(__file__).with_name("edge_backend.py"))]
+        args = [str(Path(__file__).with_name("edge_backend" + Path(__file__).suffix))]
         self.worker.start(sys.executable, args + (["--sim-debug"] if debug else []))
         if self.worker.waitForStarted(3000):
             self.worker.waitForReadyRead(3000)

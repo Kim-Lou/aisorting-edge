@@ -205,7 +205,7 @@ class Station(QObject):
         vision = Path(__file__).parent / "vision"
         ini = Path(os.getenv("AI_SORTING_VISION_INI") or vision / "config.ini")
         if selected in ("model-n-1024-robotic", "model-n-1024-robotic-final"):
-            ini = vision / "models/robotic-labels.ini"
+            ini = Path(os.getenv("AI_SORTING_PRIVATE_ASSETS") or vision) / "models/robotic-labels.ini"
         config = configparser.ConfigParser(interpolation=None)
         targets = {"plasticbottle": "塑料瓶", "aluminumcan": "易拉罐", "tetrapak": "利乐包"}
         self.supported_items = []

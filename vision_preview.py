@@ -1,5 +1,6 @@
 import configparser
 import tempfile
+import sys
 import json
 import os
 from pathlib import Path
@@ -112,6 +113,11 @@ class VisionPreview(QObject):
             self.reset("视觉配置无效：" + str(error))
             return
         arguments = [str(effective)]
+        assets = os.getenv("AI_SORTING_PRIVATE_ASSETS")
+        if assets:
+            loader = Path(__file__).with_name("sealed_vision.pyc")
+            self.worker.start(sys.executable, [str(loader), str(program), str(effective), self.selection])
+            return
         if self.selection:
             weight = program.parent / "models" / (self.selection + ".rknn")
             if not weight.is_file():

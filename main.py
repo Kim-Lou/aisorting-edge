@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtCore import QResource, QTimer, QUrl
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 
@@ -16,7 +16,13 @@ if __name__ == "__main__":
     app.aboutToQuit.connect(station.close)
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("station", station)
-    engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml").resolve())))
+    resources = Path(__file__).with_name("edge-ui.rcc")
+    if resources.exists():
+        if not QResource.registerResource(str(resources)):
+            sys.exit("Cannot load Edge UI resources")
+        engine.load(QUrl("qrc:/Main.qml"))
+    else:
+        engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("Main.qml").resolve())))
     if "--deployment-check" in sys.argv:
         def check_backend():
             app.exit(0 if station.snapshot.get("connected") else 1)
