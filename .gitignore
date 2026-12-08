@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+dist/
+*.rknn
+vision/models/
+vision/config.ini
+third_party/
+*.pem
+*.key
