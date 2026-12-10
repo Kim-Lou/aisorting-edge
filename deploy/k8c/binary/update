@@ -1,29 +1,55 @@
 #!/usr/bin/env bash
 set -euo pipefail
 base="$HOME/.local/share/aisorting-edge"
-tag=${1:?Usage: update VERSION}
-[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]] || exit 2
+tag=${1:?Usage: update VERSION [LOCAL_ARCHIVE]}
+[[ $# -le 2 && "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]] || exit 2
+[[ "$(uname -s)/$(uname -m)" == Linux/aarch64 ]] || { echo "Expected ARM64 Linux" >&2; exit 1; }
+. /etc/os-release
+case "${ID:-}:${VERSION_ID:-}" in
+  ubuntu:20.04) asset=aisorting-edge-linux-arm64.tar.gz ;;
+  ubuntu:24.04) asset=aisorting-edge-ubuntu24.04-arm64.tar.gz ;;
+  *) echo "Unsupported Edge target: ${ID:-unknown} ${VERSION_ID:-unknown}" >&2; exit 1 ;;
+esac
+archive=${2:-}
+if [[ -n "$archive" ]]; then
+  archive=$(realpath -- "$archive")
+  [[ "${archive##*/}" == "$asset" && -r "$archive" && -r "$archive.sha256" ]] ||
+    { echo "Expected local $asset and its .sha256 sidecar" >&2; exit 1; }
+fi
 umask 077
 mkdir -p "$base/releases"
 exec 9>"$base/deploy.lock"
-flock -n 9 || exit 1
+flock -n 9 || { echo "Another Edge deployment is active" >&2; exit 1; }
 tmp=$(mktemp -d "$base/releases/.install.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-url="https://github.com/Kim-Lou/aisorting-edge/releases/download/$tag"
-asset=aisorting-edge-linux-arm64.tar.gz
-for file in "$asset" "$asset.sha256"; do
-  curl --retry 3 --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$url/$file" -o "$file"
-done
+if [[ -n "$archive" ]]; then
+  cp -- "$archive" "$archive.sha256" .
+else
+  url="https://github.com/Kim-Lou/aisorting-edge/releases/download/$tag"
+  for file in "$asset" "$asset.sha256"; do
+    curl --retry 3 --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$url/$file" -o "$file"
+  done
+fi
 hash=$(cut -d' ' -f1 "$asset.sha256")
 [[ "$hash" =~ ^[0-9a-f]{64}$ ]] || exit 1
 echo "$hash  $asset" | sha256sum -c -
 target="$base/releases/$tag-$hash"
-mkdir app
-tar xzf "$asset" -C app --no-same-owner
-[[ "$(head -1 app/VERSION)" == "$tag" ]]
-bash app/launch verify
-if [[ ! -d "$target" ]]; then mv app "$target"; fi
+candidate="$target"
+if [[ ! -d "$target" ]]; then
+  candidate="$tmp/app"
+  mkdir "$candidate"
+  tar xzf "$asset" -C "$candidate" --no-same-owner
+fi
+[[ "$(head -1 "$candidate/VERSION")" == "$tag" ]] || { echo "Release tag mismatch" >&2; exit 1; }
+if [[ "$VERSION_ID" == 24.04 ]]; then
+  [[ -f "$candidate/TARGET" && "$(cat "$candidate/TARGET")" == ubuntu-24.04-arm64-cpython312 ]] ||
+    { echo "Expected an Ubuntu 24.04 ARM64 / CPython 3.12 release" >&2; exit 1; }
+elif [[ -e "$candidate/TARGET" ]]; then
+  echo "Expected a legacy Ubuntu 20.04 release" >&2; exit 1
+fi
+bash "$candidate/launch" verify
+if [[ "$candidate" != "$target" ]]; then mv -T "$candidate" "$target"; fi
 ln -s "$target" active
 mv -Tf active "$base/current"
 "$base/current/launch" version

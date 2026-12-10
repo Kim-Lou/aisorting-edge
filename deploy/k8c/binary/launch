@@ -7,17 +7,42 @@ export AI_SORTING_VISION_INI="$AI_SORTING_PRIVATE_ASSETS/config.ini" AI_SORTING_
 sdk="$AI_SORTING_PRIVATE_ASSETS/mvs"
 export LD_LIBRARY_PATH="$sdk:$sdk/ThirdParty${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 python="$base/runtime-qt66/bin/python"
+minor=8
+if [[ -e "$root/TARGET" ]]; then
+  [[ "$(cat "$root/TARGET")" == ubuntu-24.04-arm64-cpython312 ]] || exit 1
+  python="$base/runtime-noble-qt68/bin/python"
+  minor=12
+fi
+require_python() {
+  [[ -x "$python" ]] || { echo "Missing Edge runtime: $python" >&2; exit 1; }
+  "$python" -c 'import sys; sys.exit(sys.implementation.name != "cpython" or sys.version_info[:2] != (3, int(sys.argv[1])))' "$minor" ||
+    { echo "Expected CPython 3.$minor at $python" >&2; exit 1; }
+}
 case "${1:-run}" in
-  run) exec "$python" "$root/main.pyc" ;;
+  run)
+    require_python
+    if [[ "$minor" == 12 ]]; then
+      exec flock -n -o -E 0 "$base/desktop.lock" "$python" "$root/main.pyc"
+    fi
+    exec "$python" "$root/main.pyc" ;;
   version) cat "$root/VERSION" ;;
   verify)
+    require_python
     for binary in "$root/mvs_probe" "$root/vision/sorting_vision"; do
       libs=$(ldd -r "$binary")
       if [[ "$libs" == *"not found"* || "$libs" == *"undefined symbol"* ]]; then echo "$libs" >&2; exit 1; fi
     done
+    if [[ "$minor" == 12 ]]; then
+      plugin=$("$python" -c 'from pathlib import Path; from PySide6.QtCore import QLibraryInfo; print(Path(QLibraryInfo.path(QLibraryInfo.PluginsPath)) / "platforms/libqxcb.so")')
+      libs=$(ldd "$plugin")
+      if [[ "$libs" == *"not found"* ]]; then echo "$libs" >&2; exit 1; fi
+    fi
     for name in model-n-1024-robotic model-n-1024-robotic-final; do
       AI_SORTING_VERIFY_MODEL=1 "$python" "$root/sealed_vision.pyc" "$root/vision/sorting_vision" "$AI_SORTING_VISION_INI" "$name"
     done
-    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 30 "$python" "$root/main.pyc" --deployment-check ;;
+    scratch=$(mktemp -d)
+    trap 'rm -rf -- "$scratch"' EXIT
+    XDG_CONFIG_HOME="$scratch" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+      timeout 30 "$python" "$root/main.pyc" --deployment-check ;;
   *) exit 2 ;;
 esac

@@ -2,13 +2,13 @@
 
 目标为海康 GigE → 原 CameraWorker → 原 RKNN 推理／后处理 → Edge 首页“相机识别”。只读指相对于分选执行机构；采集期间相机会按原配置设置曝光、像素格式等。客户端使用本地 Edge 后台，视觉联调启动方式禁用分选启动。无需云、阀板、编码器或机器人。
 
+交付板的首次安装、GitHub 更新、桌面自启和验收以 [K8C 部署手册](../../deploy.md) 为准。
+
 ## 板端二进制 Release 与 GitHub 更新
 
-部署机从 GitHub Releases 获取指定版本的 aisorting-edge-linux-arm64.tar.gz 及 SHA-256 校验文件。包内提供 ARM64 ELF、CPython 3.8 字节码、Qt 资源和启动脚本。模型、解密凭据、厂商 SDK 与现场配置由工厂单独写入 ~/.local/share/aisorting-edge/private。运行依赖位于同目录的 runtime-qt66 虚拟环境。客户板无需克隆 Git 或执行 qmake。
+板端按系统选择 GitHub Release 附件。Ubuntu 20.04 使用 CPython 3.8 的 `aisorting-edge-linux-arm64.tar.gz`；Ubuntu 24.04 使用 CPython 3.12 的 `aisorting-edge-ubuntu24.04-arm64.tar.gz`。现场资产由工厂单独写入 `~/.local/share/aisorting-edge/private`。首装、打包和验收步骤见 [K8C 部署手册](../../deploy.md)。
 
-从 Mac 执行 `bash deploy/k8c/update-from-github.sh user@K8C v0.1.0`。也可以在已经安装的板上执行 `~/.local/share/aisorting-edge/current/update v0.1.0`。通过两个模型的认证解密、ELF 链接和 Qt 后台加载检查后才切换 current。旧版保留在 releases 中。板上查看版本用 `~/.local/share/aisorting-edge/current/launch version`；在本地图形会话运行 `~/.local/share/aisorting-edge/current/launch run`。该版本仅支持视觉联调。
-
-内部构建机使用 deploy/k8c/binary/pack.py 打包，输入匹配板端的 ARM64 ELF、Python 3.8 和 Qt rcc。下面的源码联调方式仅供开发板使用。
+已安装的板子从 Mac 执行 `bash deploy/k8c/update-from-github.sh user@K8C RELEASE_TAG`。更新检查模型认证、ELF 链接和 Qt 后台加载，通过后切换 `current`，旧版保留在 `releases` 中。在板上查看版本用 `~/.local/share/aisorting-edge/current/launch version`。
 
 ## Mac 一键 SSH 联调部署与更新
 
@@ -28,7 +28,7 @@ bash deploy/k8c/ssh-debug.sh user@K8C
 ~/.local/share/ai-sorting-debug/current/vision run
 ```
 
-check 和 smoke 可以通过 SSH 执行，run 在 K8C 已登录的桌面终端执行。更新后重新打开客户端以加载新版本。本入口专供内部明文联调；正式出厂所需的预编译、模型加密及凭据配发仍需落实。
+check 和 smoke 可以通过 SSH 执行，run 在 K8C 已登录的桌面终端执行。更新后重新打开客户端以加载新版本。本入口专供内部明文联调；交付板使用上文的二进制 Release 和工厂配发的加密模型。
 
 ## 原 pipeline 回归与单臂扩展
 

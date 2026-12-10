@@ -19,17 +19,19 @@ case "${1:-}" in
     qmake="${QMAKE:-qmake}"
     [[ "$("$qmake" -query QT_VERSION)" == 5.* ]] || fail "Qt 5 qmake required"
     pkg-config --exists opencv4 || fail "opencv4 development files required"
-    mkdir -p "$state/build"
+    native="${AI_SORTING_NATIVE_DIR:-$edge}"
+    if [[ "$native" == "$edge" ]]; then vision_bin="$edge/vision"; else vision_bin="$native"; fi
+    mkdir -p "$state/build" "$vision_bin" "$native"
     (cd "$state/build"
-     args=()
+     args=("$edge/vision/vision.pro")
      if [[ -n "${RKNN_INCLUDE_DIR:-}" && "$RKNN_INCLUDE_DIR" != /usr/include ]]; then args+=("INCLUDEPATH+=$RKNN_INCLUDE_DIR"); fi
      if [[ -n "${RKNN_LIB_DIR:-}" ]]; then args+=("LIBS+=-L$RKNN_LIB_DIR"); fi
-     "$qmake" "$edge/vision/vision.pro" "${args[@]}"
+     "$qmake" "${args[@]}"
      make -j"${BUILD_JOBS:-2}"
-     install -m755 sorting_vision "$edge/vision/sorting_vision.new"
-     mv "$edge/vision/sorting_vision.new" "$edge/vision/sorting_vision")
-    c++ -std=c++11 -DMVS_INIT -I"$sdk/include" "$edge/mvs_probe.cpp" -L"$sdk/lib/aarch64" -lMvCameraControl -o "$edge/mvs_probe.new"
-    mv "$edge/mvs_probe.new" "$edge/mvs_probe"
+     install -m755 sorting_vision "$vision_bin/sorting_vision.new"
+     mv "$vision_bin/sorting_vision.new" "$vision_bin/sorting_vision")
+    c++ -std=c++11 -DMVS_INIT -I"$sdk/include" "$edge/mvs_probe.cpp" -L"$sdk/lib/aarch64" -lMvCameraControl -o "$native/mvs_probe.new"
+    mv "$native/mvs_probe.new" "$native/mvs_probe"
     ;;
   core-tests)
     mkdir -p "$state/core-tests"
